@@ -151,31 +151,30 @@
 <script src="https://www.google.com/recaptcha/api.js" async defer></script>
 
 <script>
-  // Track time on page
+  declare const emailjs: any;
+  declare const grecaptcha: any;
+
   const pageLoadTime = Date.now();
 
-  // Tunggu hingga EmailJS loaded dan DOM ready
   document.addEventListener("DOMContentLoaded", function () {
-    // Inisialisasi EmailJS (public key)
-    emailjs.init("4-iOyCns2viav_IW_");
+    if (typeof emailjs !== "undefined") {
+      emailjs.init("4-iOyCns2viav_IW_");
+    }
 
-    const form = document.getElementById("contact-form");
-    const submitBtn = document.getElementById("submit-btn");
-    const status = document.getElementById("status");
-    const subjectSelect = document.getElementById("subject");
-    const subjectValueInput = document.getElementById("subject_value");
-    const otherSubjectWrapper = document.getElementById(
-      "other-subject-wrapper",
-    );
-    const otherSubjectInput = document.getElementById("other_subject");
+    const form = document.getElementById("contact-form") as HTMLFormElement | null;
+    const submitBtn = document.getElementById("submit-btn") as HTMLButtonElement | null;
+    const status = document.getElementById("status") as HTMLElement | null;
+    const subjectSelect = document.getElementById("subject") as HTMLSelectElement | null;
+    const subjectValueInput = document.getElementById("subject_value") as HTMLInputElement | null;
+    const otherSubjectWrapper = document.getElementById("other-subject-wrapper") as HTMLElement | null;
+    const otherSubjectInput = document.getElementById("other_subject") as HTMLInputElement | null;
 
-    if (!form || !submitBtn || !status) {
+    if (!form || !submitBtn || !status || !subjectSelect || !otherSubjectWrapper || !otherSubjectInput || !subjectValueInput) {
       return;
     }
 
-    // Show/hide "Other" input field based on subject selection
     subjectSelect.addEventListener("change", function () {
-      if (this.value === "Other") {
+      if (subjectSelect.value === "Other") {
         otherSubjectWrapper.classList.remove("hidden");
         otherSubjectInput.required = true;
       } else {
@@ -185,14 +184,18 @@
       }
     });
 
-    function showStatus(message, type) {
+    function showStatus(message: string, type: "error" | "success" | string) {
+      if (!status) return;
       status.textContent = message;
       status.className = `status ${type}`;
       status.style.display = "block";
-      setTimeout(() => (status.style.display = "none"), 5000);
+      setTimeout(() => {
+        if (status) status.style.display = "none";
+      }, 5000);
     }
 
-    function setLoading(isLoading) {
+    function setLoading(isLoading: boolean) {
+      if (!submitBtn) return;
       if (isLoading) {
         submitBtn.disabled = true;
         submitBtn.innerHTML = '<span class="loading"></span>Sending...';
@@ -202,7 +205,6 @@
       }
     }
 
-    // Detect browser name from user agent
     function getBrowserName() {
       const ua = navigator.userAgent;
       if (ua.includes("Firefox/")) return "Firefox";
@@ -213,83 +215,65 @@
       return "Unknown";
     }
 
-    // Ambil metadata browser & isi ke hidden inputs - ENHANCED VERSION
     function populateMetadataFields() {
-      // Basic metadata
-      form.querySelector('input[name="user_agent"]').value =
-        navigator.userAgent || "-";
-      form.querySelector('input[name="language"]').value =
+      if (!form) return;
+      const nav = navigator as any;
+
+      const setVal = (name: string, val: string) => {
+        const input = form.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+        if (input) input.value = val;
+      };
+
+      setVal("user_agent", navigator.userAgent || "-");
+      setVal(
+        "language",
         (navigator.languages && navigator.languages.join(", ")) ||
-        navigator.language ||
-        "-";
-      form.querySelector('input[name="timezone"]').value =
-        Intl.DateTimeFormat().resolvedOptions().timeZone || "-";
-      form.querySelector('input[name="screen"]').value =
-        window.screen.width +
-        "x" +
-        window.screen.height +
-        "@" +
-        (window.devicePixelRatio || 1);
-      form.querySelector('input[name="platform"]').value =
-        (navigator.userAgentData && navigator.userAgentData.platform) ||
-        navigator.platform ||
-        "-";
-      form.querySelector('input[name="page_url"]').value = window.location.href;
-      form.querySelector('input[name="referrer"]').value =
-        document.referrer || "-";
-      form.querySelector('input[name="submitted_at"]').value =
-        new Date().toISOString();
+          navigator.language ||
+          "-",
+      );
+      setVal("timezone", Intl.DateTimeFormat().resolvedOptions().timeZone || "-");
+      setVal(
+        "screen",
+        `${window.screen.width}x${window.screen.height}@${window.devicePixelRatio || 1}`,
+      );
+      setVal("platform", nav.userAgentData?.platform || navigator.platform || "-");
+      setVal("page_url", window.location.href);
+      setVal("referrer", document.referrer || "-");
+      setVal("submitted_at", new Date().toISOString());
+      setVal("browser_name", getBrowserName());
+      setVal("cpu_cores", String(navigator.hardwareConcurrency || "unknown"));
+      setVal(
+        "device_memory",
+        nav.deviceMemory ? `${nav.deviceMemory} GB` : "unknown",
+      );
 
-      // NEW ENHANCED METADATA
-      // Browser info
-      form.querySelector('input[name="browser_name"]').value = getBrowserName();
+      const conn = nav.connection || nav.mozConnection || nav.webkitConnection;
+      setVal("connection_type", conn?.effectiveType || "unknown");
+      setVal(
+        "connection_speed",
+        conn?.downlink ? `${conn.downlink} Mbps` : "unknown",
+      );
 
-      // Hardware capabilities
-      form.querySelector('input[name="cpu_cores"]').value =
-        navigator.hardwareConcurrency || "unknown";
-      form.querySelector('input[name="device_memory"]').value =
-        navigator.deviceMemory ? `${navigator.deviceMemory} GB` : "unknown";
-
-      // Network info
-      const conn =
-        navigator.connection ||
-        navigator.mozConnection ||
-        navigator.webkitConnection;
-      form.querySelector('input[name="connection_type"]').value =
-        conn?.effectiveType || "unknown";
-      form.querySelector('input[name="connection_speed"]').value =
-        conn?.downlink ? `${conn.downlink} Mbps` : "unknown";
-
-      // Device capabilities
-      form.querySelector('input[name="touch_support"]').value =
-        navigator.maxTouchPoints > 0 ? "Yes" : "No";
-      form.querySelector('input[name="color_depth"]').value =
-        `${screen.colorDepth}-bit`;
-      form.querySelector('input[name="pixel_ratio"]').value =
-        window.devicePixelRatio || 1;
-      form.querySelector('input[name="orientation"]').value =
+      setVal("touch_support", navigator.maxTouchPoints > 0 ? "Yes" : "No");
+      setVal("color_depth", `${screen.colorDepth}-bit`);
+      setVal("pixel_ratio", String(window.devicePixelRatio || 1));
+      setVal(
+        "orientation",
         screen.orientation?.type ||
-        (window.innerHeight > window.innerWidth ? "portrait" : "landscape");
+          (window.innerHeight > window.innerWidth ? "portrait" : "landscape"),
+      );
 
-      // Browser preferences
-      form.querySelector('input[name="dark_mode"]').value = window.matchMedia(
-        "(prefers-color-scheme: dark)",
-      ).matches
-        ? "Yes"
-        : "No";
-      form.querySelector('input[name="cookies_enabled"]').value =
-        navigator.cookieEnabled ? "Yes" : "No";
-      form.querySelector('input[name="do_not_track"]').value =
-        navigator.doNotTrack === "1" ? "Yes" : "No";
+      setVal(
+        "dark_mode",
+        window.matchMedia("(prefers-color-scheme: dark)").matches ? "Yes" : "No",
+      );
+      setVal("cookies_enabled", navigator.cookieEnabled ? "Yes" : "No");
+      setVal("do_not_track", navigator.doNotTrack === "1" ? "Yes" : "No");
 
-      // Viewport & behavior
-      form.querySelector('input[name="viewport_size"]').value =
-        `${window.innerWidth}x${window.innerHeight}`;
+      setVal("viewport_size", `${window.innerWidth}x${window.innerHeight}`);
 
-      // Time spent on page before submitting
       const timeOnPage = Math.round((Date.now() - pageLoadTime) / 1000);
-      form.querySelector('input[name="time_on_page"]').value =
-        `${timeOnPage} seconds`;
+      setVal("time_on_page", `${timeOnPage} seconds`);
     }
 
     async function fetchPublicIP() {
@@ -302,16 +286,14 @@
       }
     }
 
-    // Event listener submit
     form.addEventListener("submit", async function (e) {
       e.preventDefault();
       e.stopPropagation();
 
-      // Validasi basic
-      const name = document.getElementById("name").value.trim();
-      const email = document.getElementById("email").value.trim();
+      const name = (document.getElementById("name") as HTMLInputElement | null)?.value.trim() || "";
+      const email = (document.getElementById("email") as HTMLInputElement | null)?.value.trim() || "";
       const subject = subjectSelect.value.trim();
-      const message = document.getElementById("message").value.trim();
+      const message = (document.getElementById("message") as HTMLTextAreaElement | HTMLInputElement | null)?.value.trim() || "";
 
       if (!name || !email || !subject || !message) {
         showStatus("Please fill in all required fields.", "error");
@@ -324,7 +306,6 @@
         return;
       }
 
-      // Prepare final subject value
       let finalSubject = subject;
       if (subject === "Other") {
         const otherValue = otherSubjectInput.value.trim();
@@ -335,31 +316,37 @@
         finalSubject = `Other - ${otherValue}`;
       }
 
-      // Set the final subject value to hidden input BEFORE sending
       subjectValueInput.value = finalSubject;
 
-      // Jika subject Partnership, kirim ke CRM Leads
       if (subject === "Partnership & Collaboration") {
-        const company = document.getElementById("company")?.value.trim() || "";
+        const company =
+          (document.getElementById("company") as HTMLInputElement | null)?.value.trim() || "";
+        const phone =
+          (document.getElementById("phone") as HTMLInputElement | null)?.value.trim() || "";
         try {
-          // Dynamic import agar bisa jalan di browser
-          const { sendToCrmLeads } = await import("./js/crmLeads.js");
-          const crmResult = await sendToCrmLeads({ client: company, message });
+          const { sendToOpposeeker } = await import("./js/oppoSeeker.js");
+          const crmResult = await sendToOpposeeker({
+            client: company,
+            message,
+            name,
+            email,
+            phone,
+            subject: finalSubject,
+          });
           if (crmResult.error) {
-            showStatus("Gagal kirim ke CRM Leads: " + crmResult.error, "error");
+            showStatus("Gagal kirim ke Oppo Seeker: " + crmResult.error, "error");
             setLoading(false);
             return;
           }
         } catch (err) {
-          showStatus("Gagal kirim ke CRM Leads.", "error");
+          showStatus("Gagal kirim ke Oppo Seeker.", "error");
           setLoading(false);
           return;
         }
       }
 
-      // Honeypot check
       const honeypot = (
-        form.querySelector('input[name="website"]')?.value || ""
+        form.querySelector<HTMLInputElement>('input[name="website"]')?.value || ""
       ).trim();
       if (honeypot) {
         showStatus("Message sent successfully!", "success");
@@ -370,7 +357,6 @@
       setLoading(true);
 
       try {
-        // reCAPTCHA validation
         if (typeof grecaptcha !== "undefined") {
           const recaptchaToken = grecaptcha.getResponse() || "";
           if (!recaptchaToken) {
@@ -380,9 +366,11 @@
           }
         }
 
-        // Isi metadata SEBELUM kirim
         populateMetadataFields();
-        form.querySelector('input[name="ip"]').value = await fetchPublicIP();
+        const ipInput = form.querySelector<HTMLInputElement>('input[name="ip"]');
+        if (ipInput) {
+          ipInput.value = await fetchPublicIP();
+        }
 
         await emailjs.sendForm("service_ffsqvoa", "template_vms7qa9", form);
         showStatus(
@@ -404,19 +392,22 @@
       }
     });
 
-    // Interaktivitas input
-    const inputs = document.querySelectorAll(
+    const inputs = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
       "#contact-form input, #contact-form textarea, #contact-form select",
     );
     inputs.forEach((input) => {
-      input.addEventListener("focus", function () {
-        this.parentElement.style.transform = "scale(1.01)";
-        this.parentElement.style.transition = "transform 0.2s ease";
+      input.addEventListener("focus", function (this: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) {
+        if (this.parentElement) {
+          this.parentElement.style.transform = "scale(1.01)";
+          this.parentElement.style.transition = "transform 0.2s ease";
+        }
       });
-      input.addEventListener("blur", function () {
-        this.parentElement.style.transform = "scale(1)";
+      input.addEventListener("blur", function (this: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) {
+        if (this.parentElement) {
+          this.parentElement.style.transform = "scale(1)";
+        }
       });
-      input.addEventListener("input", function () {
+      input.addEventListener("input", function (this: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) {
         if (this.hasAttribute("required") && this.value.trim() === "") {
           this.style.borderColor = "#f56565";
         } else if (this.type === "email" && this.value.trim() !== "") {
@@ -433,7 +424,6 @@
     });
   });
 
-  // Untuk compatibility dengan view transitions (Astro)
   document.addEventListener("astro:page-load", function () {
     if (typeof emailjs !== "undefined") {
       emailjs.init("4-iOyCns2viav_IW_");
